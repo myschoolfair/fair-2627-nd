@@ -274,11 +274,11 @@
   }
   function renderScreen(screen){closeProject();if(screen==='supervisor-done')renderSupervisorDone();else if(screen==='menu')renderMenu();else if(screen==='journey')renderJourney();else if(screen==='survey')renderSurvey();else if(screen==='thanks')renderThanks();else renderWelcome();}
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&state.project)closeProject();if(e.key==='Tab'&&state.project){const sheet=modalRoot.querySelector('.modal-sheet');if(!sheet)return;const nodes=[...sheet.querySelectorAll('button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled])')];if(!nodes.length)return;const first=nodes[0],last=nodes[nodes.length-1];if(e.shiftKey&&document.activeElement===first){last.focus();e.preventDefault()}else if(!e.shiftKey&&document.activeElement===last){first.focus();e.preventDefault()}}});
-  async function init(){
+  async function loadVisitor(){
     const saved=localRead();
     if(firebaseMode){
       try{
-        const module=await import('./firebase-backend.js');adapter=module.createFirebaseAdapter(cfg);
+        if(!adapter){const module=await import('./firebase-backend.js?v=20261210-live');adapter=module.createFirebaseAdapter(cfg)}
         // Authenticate before accessing public project and survey collections.
         if(saved.visitor?.name){state.visitor=await adapter.ensureVisitor(saved.visitor.name)}
         projects=await adapter.getPublishedProjects();
@@ -291,6 +291,41 @@
       surveyQuestions=await Promise.resolve(window.FAIR_DEMO.getSurveyQuestions());
       if(saved.visitor?.name&&saved.visitor?.code){state.visitor=saved.visitor;state.ratings=saved.ratings||{};state.survey=saved.survey||null;renderScreen(state.survey?'thanks':'menu')}else renderWelcome();
     }
+  }
+  // The event gate is separate from the current visit: closing it never resets a visitor ID.
+  let gate,gateTimer,loaded=false,loading=false,eventOpen=false,lastStatus=FAIR_EVENT.normalize(null);
+  function paintGate(status,verified){
+   lastStatus=status;eventOpen=verified&&status.live;
+   if(eventOpen){
+    clearInterval(gateTimer);gateTimer=null;if(gate)gate.hidden=true;
+    document.body.classList.remove('event-closed');view.inert=false;modalRoot.inert=false;
+    if(!loaded&&!loading){loading=true;loadVisitor().finally(()=>{loaded=true;loading=false})}
+    return;
+   }
+   document.body.classList.add('event-closed');view.inert=true;modalRoot.inert=true;
+   if(!gate){gate=document.createElement('section');gate.id='event-gate';gate.className='event-gate';document.getElementById('app').appendChild(gate)}
+   gate.hidden=false;
+   gate.innerHTML=`${header(false)}<div class="event-gate-content"><div class="eyebrow">SCIENCE · STEAM · COMPUTING · MATH</div><h1>Fair <span class="gradient-text">2026–27</span></h1><img class="event-gate-robot" src="./assets/robot_welcome.webp" alt="Friendly fair robot" width="660" height="718"><div class="entry-card event-gate-card"><div class="event-gate-tag">${verified?'◷  NOT LIVE YET':'◷  CHECKING EVENT STATUS'}</div><h2 id="gate-title"></h2><p id="gate-date"></p><div id="gate-clock" class="event-clock" role="timer" aria-live="off">${['DAYS','HOURS','MINUTES','SECONDS'].map((label,i)=>`<div><strong id="gate-digit-${i}">00</strong><small>${label}</small></div>`).join('')}</div><p id="gate-note" class="microcopy"></p></div><p class="theme-line">✦ EXPLORE · DISCOVER · INNOVATE ✦</p></div>`;
+   const tick=()=>{
+    const title=gate.querySelector('#gate-title'),note=gate.querySelector('#gate-note'),clock=gate.querySelector('#gate-clock'),date=gate.querySelector('#gate-date');
+    const start=status.startAt;date.textContent=start===null?FAIR_EVENT.dateLabel()+' · Myanmar time':FAIR_EVENT.format(start)+' · Myanmar time';
+    const pending=start!==null&&start>Date.now();
+    clock.hidden=!pending||!verified;
+    title.textContent=!verified?'Connecting to the fair…':pending?'The event will begin in':start===null?'The fair will begin soon':'We’re almost ready!';
+    note.textContent=!verified?'Please stay on this page. We’re checking the latest opening status.':pending?'This page will open automatically when the fair goes live.':start===null?'Start time to be announced. Please check back soon.':'Waiting for the event team to open the fair. This page will update automatically.';
+    if(pending)FAIR_EVENT.remaining(start).forEach((n,i)=>gate.querySelector('#gate-digit-'+i).textContent=String(n).padStart(2,'0'));
+   };
+   if(!verified){const retry=document.createElement('button');retry.className='primary-btn full';retry.textContent='Refresh status';retry.onclick=()=>location.reload();gate.querySelector('#gate-note').after(retry)}
+   clearInterval(gateTimer);tick();gateTimer=setInterval(tick,1000);
+  }
+  async function init(){
+   if(!cfg.eventControl?.enabled)return loadVisitor();
+   paintGate(lastStatus,false);
+   try{
+    if(firebaseMode){const mod=await import('./firebase-backend.js?v=20261210-live');adapter=mod.createFirebaseAdapter(cfg)}
+    const source=firebaseMode?adapter:window.FAIR_DEMO;
+    await source.watchEventStatus(raw=>paintGate(FAIR_EVENT.normalize(raw),true),err=>{console.warn(err);paintGate(lastStatus,false);});
+   }catch(err){console.error(err);paintGate(lastStatus,false)}
   }
   if(new URLSearchParams(location.search).get('admin')==='1'||location.hash==='#admin'){
      document.body.classList.add('admin-active');

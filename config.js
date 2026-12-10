@@ -3,6 +3,7 @@ window.FAIR_CONFIG = {
   eventId: 'science-steam-computing-math-fair-2026-27',
   branchId: 'nd',
   schoolLabel: 'WELCOME TO THE FAIR',
+  eventControl: {enabled:true, date:'2026-12-12', startAt:1797040800000},
   yearLabel: '2026-27',
   firebase: {
     // Intentionally true: an incomplete setup shows a connection error,
