@@ -116,8 +116,8 @@ export function createFirebaseAdmin(config){
   async logout(){adminUser=null;await signOut(auth)},
   async getEventStatus(){await verify();const s=await getDocFromServer(ref('settings','eventStatus'));return s.exists()?s.data():null},
   async saveEventStatus(status){await verify();
-   if(typeof status.live!=='boolean'||!(status.startAt===null||Number.isSafeInteger(status.startAt)))throw new Error('Invalid event status.');
-   await setDoc(ref('settings','eventStatus'),{live:status.live,startAt:status.startAt,updatedAt:serverTimestamp()});
+   if(typeof status.live!=='boolean'||typeof status.ended!=='boolean'||(status.live&&status.ended)||!(status.startAt===null||Number.isSafeInteger(status.startAt)))throw new Error('Invalid event status.');
+   await setDoc(ref('settings','eventStatus'),{live:status.live,ended:status.ended,startAt:status.startAt,updatedAt:serverTimestamp()});
    return status;
   },
   async getProjects(){await verify();return mapDocs(await getDocs(coll('projects'))).sort((a,b)=>a.number-b.number)},
